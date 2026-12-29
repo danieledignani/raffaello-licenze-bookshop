@@ -1,18 +1,18 @@
 {
   "name": "Raffaello Licenze — Bookshop",
-  "version": "1.0.3",
-  "download_url": "https://github.com/danieledignani/raffaello-licenze-bookshop/releases/download/1.0.3/raffaello-licenze-bookshop.zip",
+  "version": "1.1.0",
+  "download_url": "https://github.com/danieledignani/raffaello-licenze-bookshop/releases/download/1.1.0/raffaello-licenze-bookshop.zip",
   "homepage": "https://raffaellolibri.it",
   "requires": "5.8",
   "tested": "6.5",
   "requires_php": "7.4",
-  "last_updated": "2026-10-20 02:10:21",
+  "last_updated": "2026-12-29 15:40:56",
   "upgrade_notice": "Aggiornamento automatico da GitHub",
   "author": "Gruppo Raffaello",
   "author_homepage": "https://github.com/danieledignani",
   "sections": {
     "description": "Manda a Raffaello Scuola le licenze RSCU vendute sul Bookshop con License Manager for WooCommerce, per attivarle sul profilo Raffaello Identity di chi compra.",
     "installation": "Carica il plugin tramite il pannello 'Plugin > Aggiungi nuovo' o scompatta nella cartella wp-content/plugins/",
-    "changelog": "<li>Ricerche degli ordini solo in AND: la riconciliazione e i controlli B6 e B14 non finivano su un archivio grande</li>\n<li>Update JSON to version 1.0.2</li>"
+    "changelog": "<li>Pulsante Attiva sul mio account negli ordini in copia singola, codici RSCU fuori dai template di Raffaello Player e controllo della versione di Scuola</li>\n<li>Update JSON to version 1.0.3</li>"
   }
 }
