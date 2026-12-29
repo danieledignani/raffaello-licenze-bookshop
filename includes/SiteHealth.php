@@ -45,7 +45,7 @@ class SiteHealth
             $label = __('Licenze RSCU verso Raffaello Scuola: configurazione a posto', 'raffaello-licenze-bookshop');
         }
 
-        $description = '<p>' . esc_html__('Il plugin Raffaello Licenze — Bookshop manda a Raffaello Scuola le licenze RSCU vendute, per attivarle sul profilo Raffaello Identity di chi compra.', 'raffaello-licenze-bookshop') . '</p>';
+        $description = '<p>' . esc_html__('Il plugin Raffaello Licenze — Bookshop manda a Raffaello Scuola le licenze RSCU vendute, che chi compra attiva dal suo ordine.', 'raffaello-licenze-bookshop') . '</p>';
         if ($problemi) {
             $description .= '<ul>';
             foreach ($problemi as $v) {

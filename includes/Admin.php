@@ -140,7 +140,7 @@ class Admin
         }
         $config = Config::current();
         echo '<div class="wrap"><h1>' . esc_html__('Raffaello Licenze — Bookshop', 'raffaello-licenze-bookshop') . '</h1>';
-        echo '<p>' . esc_html__('Manda a Raffaello Scuola le licenze RSCU vendute qui, per attivarle sul profilo Raffaello Identity di chi compra. Istruzioni complete nel README del plugin.', 'raffaello-licenze-bookshop') . '</p>';
+        echo '<p>' . esc_html__('Manda a Raffaello Scuola le licenze RSCU vendute qui: chi compra le attiva dal suo ordine o dà il codice a un collega. Istruzioni complete nel README del plugin.', 'raffaello-licenze-bookshop') . '</p>';
         self::message();
         // Qui sempre da zero; l'avviso si ricalcola alla prossima pagina, così non contraddice la checklist.
         self::checklist(Checks::run());

@@ -45,6 +45,7 @@ class Ping
             // Una versione di Scuola senza ping (1.5.0) controlla la firma prima del formato.
             $risposta['codice'] = 'ping_sconosciuto';
             $risposta['testo'] = 'HTTP 400, firma accettata ma ping sconosciuto';
+            $esito['versione'] = '1.5.0';
         }
         $esito += ['codice' => $risposta['codice'], 'testo' => $risposta['testo'], 'http' => $risposta['http']];
 

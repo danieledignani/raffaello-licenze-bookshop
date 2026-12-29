@@ -15,7 +15,7 @@ if (!defined('ABSPATH')) {
 class Plugin
 {
     /** Versione di License Manager su cui il plugin è provato. */
-    const LMFWC_PROVATA = '3.0.20';
+    const LMFWC_PROVATA = '3.1.2';
 
     public static function boot(): void
     {
@@ -25,6 +25,7 @@ class Plugin
         add_filter('woocommerce_order_data_store_cpt_get_orders_query', [Sender::class, 'cpt_query'], 10, 2);
         if (self::active()) {
             Sender::register();
+            Customer::register();
             GreenBubble::register();
         }
         SiteHealth::register();

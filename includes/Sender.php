@@ -13,7 +13,9 @@ if (!defined('ABSPATH')) {
  *
  * - Quando License Manager assegna le licenze di un ordine, fotografa nella meta
  *   d'ordine quelle con prefisso RSCU (id, chiave, riga, SKU, scadenza) e il sub
- *   di Identity del cliente, poi accoda l'invio con Action Scheduler.
+ *   di Identity del cliente, poi accoda l'invio con Action Scheduler. L'invio
+ *   registra i codici su Scuola; li attiva il cliente, con il pulsante di Customer
+ *   (attiva()) o inserendo il codice.
  * - L'invio va a lotti di al massimo 50 licenze e 64 KB, firmati a ogni
  *   tentativo; 5 tentativi a 1 min, 5 min, 30 min, 2 h e 6 h, ripetuti sugli
  *   errori di rete e di configurazione (401, 403, 404, challenge di Cloudflare),
@@ -23,8 +25,8 @@ if (!defined('ABSPATH')) {
  * - Esito, stato e tentativi in chiavi separate per evento (_rscu_esito_<evento>,
  *   _rscu_stato_<evento>, _rscu_tentativi_<evento>): ogni job scrive solo le sue,
  *   così assegnazione e revoca dello stesso ordine non si sovrascrivono anche con
- *   più batch di Action Scheduler insieme. Stati: in_coda, inviato, attivato,
- *   da_sistemare, fallito.
+ *   più batch di Action Scheduler insieme. Stati: in_coda, inviato, da_sistemare,
+ *   fallito.
  * - Fotografia e marcatore di revoca si scrivono sotto un lock breve per ordine, nello
  *   stesso salvataggio dello stato "in coda" (prima la fotografia, poi lo stato); sotto lo
  *   stesso lock il job chiude l'invio. Un'interruzione prima di programmare l'invio, o a metà
@@ -55,7 +57,7 @@ class Sender
     const OPTION_CURSORE = 'rlb_riconciliazione_cursore';
     const MAX_RIPRESE = 3;
 
-    /** Repository delle licenze di License Manager 3.0.20 (findAllBy, come prima del suo hook). */
+    /** Repository delle licenze di License Manager 3.1.2 (findAllBy, come prima del suo hook). */
     const LM_LICENZE = \LicenseManagerForWooCommerce\Repositories\Resources\License::class;
 
     /** Ultimo invio vero: codice, testo, ora, ordine e impronta della configurazione. */
@@ -70,7 +72,7 @@ class Sender
     const LOTTO = 50;
     const MAX_BYTE = 65536;
 
-    // Esiti di Raffaello Scuola che non chiedono interventi (codice_libero con la regola di motivi()).
+    // Esiti di Raffaello Scuola che non chiedono interventi.
     const RIUSCITI = ['attivata', 'revocata', 'codice_libero'];
 
     public static function register(): void
@@ -129,7 +131,7 @@ class Sender
             // update_meta_data, quelle esistenti nell'ordine di lettura. Prima cliente e fotografia,
             // poi tentativi, esito e stato: un'interruzione a metà lascia una fotografia senza stato,
             // che la riconciliazione riprende, mai uno stato senza fotografia.
-            // Il destinatario si fotografa una volta sola, al primo invio dell'ordine.
+            // L'acquirente si fotografa una volta sola, al primo invio dell'ordine.
             if (!$order->get_meta(self::META_CLIENTE)) {
                 $sub = $order->get_customer_id() ? (string) get_user_meta($order->get_customer_id(), 'ri_oidc_sub', true) : '';
                 $order->update_meta_data(self::META_CLIENTE, ['sub' => $sub !== '' ? $sub : null, 'email' => $order->get_billing_email()]);
@@ -325,11 +327,7 @@ class Sender
         $order->update_meta_data(self::META_TENTATIVI . $evento, $tentativo);
         $order->save();
 
-        $base = [
-            'evento'  => $evento,
-            'ordine'  => ['id' => $order->get_id(), 'numero' => (string) $order->get_order_number(), 'stato' => $order->get_status()],
-            'cliente' => $order->get_meta(self::META_CLIENTE),
-        ];
+        $base = self::base($order, $evento, $order->get_meta(self::META_CLIENTE));
         $azione = $evento === 'licenze_revocate' ? 'revoca' : 'assegnazione';
         $lotti = self::lotti($base, array_values($licenze));
         $esiti = [];
@@ -373,14 +371,9 @@ class Sender
                 $righe[] = $quante . ' ' . $esito;
             }
         }
-        $motivi = self::motivi($licenze, $esiti);
-        if ($motivi) {
-            $stato = 'da_sistemare';
-        } elseif ($evento === 'licenze_assegnate' && in_array('attivata', $esiti, true)) {
-            $stato = 'attivato';
-        } else {
-            $stato = 'inviato';
-        }
+        // Ogni altro esito, anche uno che questa versione non conosce, va guardato.
+        $motivi = array_values(array_unique(array_diff($esiti, self::RIUSCITI)));
+        $stato = $motivi ? 'da_sistemare' : 'inviato';
         $nota = sprintf(
             'Raffaello Scuola, %s %s (%d %s in %d %s): %s.',
             $azione,
@@ -441,6 +434,32 @@ class Sender
         return $lotti;
     }
 
+    private static function base(\WC_Order $order, string $evento, array $cliente): array
+    {
+        return [
+            'evento'  => $evento,
+            'ordine'  => ['id' => $order->get_id(), 'numero' => (string) $order->get_order_number(), 'stato' => $order->get_status()],
+            'cliente' => $cliente,
+        ];
+    }
+
+    /**
+     * Attiva subito una licenza fotografata per il sub di chi l'ha chiesto, senza coda: Scuola la
+     * registra anche se l'invio dell'ordine non è ancora partito. Restituisce l'esito di Scuola o il
+     * codice d'errore del collegamento.
+     */
+    public static function attiva(\WC_Order $order, int $id, string $sub): string
+    {
+        $corpo = self::base($order, 'licenze_attivate', ['sub' => $sub, 'email' => $order->get_billing_email()])
+            + ['licenze' => [$order->get_meta(self::META_LICENZE)[$id]]];
+        $risposta = Client::read(Client::post(Config::current(), wp_json_encode($corpo)));
+        $esito = $risposta['codice'] === 'ok' ? (self::esiti($risposta['json'], [$id])[$id] ?? 'risposta_inattesa') : $risposta['codice'];
+        if ($esito !== 'attivata') {
+            Log::write('warning', sprintf('Ordine %d: attivazione chiesta dal cliente non riuscita (%s).', $order->get_id(), $risposta['codice'] === 'ok' ? $esito : $risposta['testo']));
+        }
+        return $esito;
+    }
+
     /** Esiti per id licenza se la risposta ha un esito per ogni licenza inviata, altrimenti null. */
     private static function esiti(array $json, array $ids): ?array
     {
@@ -461,41 +480,15 @@ class Sender
         return $esiti;
     }
 
-    /**
-     * Motivi per cui l'ordine va sistemato a mano. codice_libero conta solo se per
-     * quello SKU nessuna licenza dell'ordine è attivata: l'acquirente è rimasto
-     * senza accesso. Con quantità maggiore di 1 i codici liberi oltre il primo sono normali.
-     */
-    private static function motivi(array $licenze, array $esiti): array
-    {
-        // Ogni altro esito, anche uno che questa versione non conosce, va guardato.
-        $motivi = array_values(array_unique(array_diff($esiti, self::RIUSCITI)));
-        $per_sku = [];
-        foreach ($licenze as $id => $l) {
-            $per_sku[$l['prodotto']['sku']][] = $esiti[$id];
-        }
-        foreach ($per_sku as $e) {
-            if (in_array('codice_libero', $e, true) && !in_array('attivata', $e, true)) {
-                $motivi[] = 'codice_libero';
-                break;
-            }
-        }
-        return $motivi;
-    }
-
     private static function come_sistemare(string $motivo): string
     {
         switch ($motivo) {
-            case 'senza_destinatario':
-                return 'Senza destinatario: il cliente non aveva un account Raffaello Identity collegato, il codice va riscattato a mano su Raffaello Scuola.';
             case 'in_attesa_configurazione':
-                return 'In attesa di configurazione: su Raffaello Scuola manca la licenza con questo SKU; creata quella, l\'attivazione parte da sola e "Reinvia" aggiorna l\'esito qui.';
+                return 'In attesa di configurazione: su Raffaello Scuola manca la licenza con questo SKU; creata quella, il cliente può attivarla e "Reinvia" aggiorna l\'esito qui.';
             case 'conflitto':
-                return 'Conflitto: Raffaello Scuola ha già dati diversi per questa licenza e non ha cambiato niente; controlla in Licenze > Attivazioni.';
-            case 'codice_libero':
-                return 'Codice libero: l\'acquirente non ha ricevuto l\'attivazione perché il codice risulta già usato; controlla in Licenze > Attivazioni.';
+                return 'Conflitto: Raffaello Scuola ha già dati diversi per questa licenza e non ha cambiato niente; controlla il codice in Licenze > Codici.';
             default:
-                return sprintf('Esito "%s" sconosciuto a questa versione del plugin: controlla in Licenze > Attivazioni.', $motivo);
+                return sprintf('Esito "%s" sconosciuto a questa versione del plugin: controlla il codice in Licenze > Codici.', $motivo);
         }
     }
 
@@ -806,7 +799,7 @@ class Sender
     {
         $order = wc_get_order($order_id);
         if ($order && $order->get_meta(self::META_LICENZE)) {
-            $order->add_order_note('Rimborso parziale: su Raffaello Scuola, per le licenze rimborsate, revocare l\'attivazione dei codici già riscattati (Licenze > Attivazioni, ricerca per ordine) e disattivare quelli ancora liberi (Licenze > Codici), altrimenti restano riscattabili.');
+            $order->add_order_note('Rimborso parziale: su Raffaello Scuola, per ogni licenza rimborsata usare "Revoca definitivamente" sul suo codice (Licenze > Codici, filtro per ordine), altrimenti resta utilizzabile.');
         }
     }
 }

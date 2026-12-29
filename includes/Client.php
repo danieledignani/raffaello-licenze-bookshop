@@ -17,6 +17,9 @@ class Client
     const PATH = '/wp-json/raffaello-licenze/v1/eventi';
     const TIMEOUT = 15;
 
+    /** Prima versione di Raffaello Licenze su Scuola che conosce licenze_attivate. */
+    const SCUOLA_MINIMA = '1.6.0';
+
     /**
      * Codici che, negli invii, si ritentano con il solito intervallo: rete, configurazione e
      * risposte inattese (una pagina di manutenzione o di cache). Definitivo resta il 400.
@@ -140,11 +143,11 @@ class Client
             case 'occupato':
                 return __('Raffaello Scuola stava elaborando lo stesso ordine: si riprova da solo.', 'raffaello-licenze-bookshop');
             case 'errore_server':
-                return __('Errore di Raffaello Scuola o troppe richieste: si riprova da solo. Se continua, guarda il log raffaello-licenze su Scuola.', 'raffaello-licenze-bookshop');
+                return __('Errore di Raffaello Scuola o troppe richieste: gli invii in coda si ripetono da soli. Se continua, guarda il log raffaello-licenze su Scuola.', 'raffaello-licenze-bookshop');
             case 'formato':
                 return __('Raffaello Scuola ha accettato la firma ma ha rifiutato il contenuto.', 'raffaello-licenze-bookshop');
             case 'ping_sconosciuto':
-                return __('URL e segreto sono giusti (firma accettata), ma Raffaello Scuola non conosce il ping: aggiorna Raffaello Licenze sul sito di Scuola alla 1.5.1 o successiva.', 'raffaello-licenze-bookshop');
+                return __('URL e segreto sono giusti (firma accettata), ma Raffaello Scuola non conosce il ping: aggiorna Raffaello Licenze sul sito di Scuola alla 1.6.0 o successiva.', 'raffaello-licenze-bookshop');
             case 'risposta_inattesa':
                 return __('Risposta non riconosciuta, per esempio una pagina HTML al posto del JSON: controlla l\'URL e le pagine intermedie (manutenzione, cache, firewall).', 'raffaello-licenze-bookshop');
             default:

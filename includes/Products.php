@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
 
 /**
  * Generatori e prodotti RSCU di License Manager, letti come li legge License
- * Manager 3.0.20: tabella {prefix}lmfwc_generators e meta di prodotto
+ * Manager 3.1.2: tabella {prefix}lmfwc_generators e meta di prodotto
  * lmfwc_licensed_product*.
  */
 class Products

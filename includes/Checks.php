@@ -190,6 +190,11 @@ class Checks
         if (!$ultimo) {
             return self::nv('B3', $titolo, 'attenzione', __('Mai provato con la configurazione attuale: premi "Prova connessione".', 'raffaello-licenze-bookshop'));
         }
+        // La versione la dice solo il ping: conta anche se dopo c'è stato un invio.
+        if ($ping && $ping['versione'] !== '' && version_compare($ping['versione'], Client::SCUOLA_MINIMA, '<')) {
+            /* translators: 1: versione installata, 2: versione richiesta */
+            return self::ko('B3', $titolo, 'bloccante', sprintf(__('Raffaello Scuola ha Raffaello Licenze %1$s: serve la %2$s o successiva, altrimenti il pulsante "Attiva sul mio account" non funziona. Aggiorna Scuola e ripeti la prova.', 'raffaello-licenze-bookshop'), $ping['versione'], Client::SCUOLA_MINIMA));
+        }
         $fonte = $da_ping
             /* translators: %s: data */
             ? sprintf(__('prova di connessione del %s', 'raffaello-licenze-bookshop'), self::date($ultimo['quando']))
@@ -204,7 +209,7 @@ class Checks
             return self::ok('B3', $titolo, sprintf(__('Riuscito: %s.', 'raffaello-licenze-bookshop'), $fonte));
         }
         // Scuola ha accettato la firma: il collegamento c'è, il problema è altrove.
-        $gravita = in_array($ultimo['codice'], ['occupato', 'formato', 'ping_sconosciuto'], true) ? 'attenzione' : 'bloccante';
+        $gravita = in_array($ultimo['codice'], ['occupato', 'formato'], true) ? 'attenzione' : 'bloccante';
         /* translators: 1: prova o invio, 2: esito, 3: spiegazione */
         return self::ko('B3', $titolo, $gravita, sprintf(__('Non riuscito: %1$s (%2$s). %3$s', 'raffaello-licenze-bookshop'), $fonte, $ultimo['testo'], Client::help($ultimo['codice'])));
     }
@@ -383,9 +388,6 @@ class Checks
             if ($p->get_sku() === '') {
                 $difetti[] = __('senza SKU', 'raffaello-licenze-bookshop');
             }
-            if (!$p->get_sold_individually()) {
-                $difetti[] = __('si può comprare in più copie: per ora i codici regalo non servono, metti «Venduto singolarmente»', 'raffaello-licenze-bookshop');
-            }
             if (absint($p->get_meta('lmfwc_licensed_product_delivered_quantity')) > 1) {
                 $difetti[] = __('quantità consegnata maggiore di 1', 'raffaello-licenze-bookshop');
             }
@@ -397,7 +399,7 @@ class Checks
         $testo = sprintf(_n('%d prodotto collegato al generatore.', '%d prodotti collegati al generatore.', count($prodotti), 'raffaello-licenze-bookshop'), count($prodotti));
         return $problemi
             ? self::ko('B10', $titolo, 'attenzione', $testo . ' ' . implode('; ', $problemi) . '.')
-            : self::ok('B10', $titolo, $testo . ' ' . __('Virtuali, con SKU, venduti singolarmente, una chiave per acquisto.', 'raffaello-licenze-bookshop'));
+            : self::ok('B10', $titolo, $testo . ' ' . __('Virtuali, con SKU, una chiave per copia.', 'raffaello-licenze-bookshop'));
     }
 
     private static function sku(?array $ping): array
@@ -411,7 +413,7 @@ class Checks
         }
         if ($ping['sku_sconosciuti']) {
             /* translators: %s: elenco di SKU */
-            return self::ko('B11', $titolo, 'bloccante', sprintf(__('Raffaello Scuola non ha una licenza attiva per: %s. Chi compra questi prodotti resta in attesa di configurazione: crea su Scuola le licenze con lo stesso SKU, poi ripeti la prova.', 'raffaello-licenze-bookshop'), implode(', ', $ping['sku_sconosciuti'])));
+            return self::ko('B11', $titolo, 'bloccante', sprintf(__('Raffaello Scuola non ha una licenza attiva per: %s. Chi compra questi prodotti non può attivarli: crea su Scuola le licenze con lo stesso SKU, poi ripeti la prova.', 'raffaello-licenze-bookshop'), implode(', ', $ping['sku_sconosciuti'])));
         }
         return self::ok('B11', $titolo, sprintf(
             /* translators: 1: numero di SKU, 2: data */
@@ -426,13 +428,13 @@ class Checks
         $titolo = __('Raffaello Identity e acquisti da ospite', 'raffaello-licenze-bookshop');
         $problemi = [];
         if (!defined('RI_VERSION')) {
-            $problemi[] = __('Raffaello Identity non è attivo: senza il sub del cliente le licenze arrivano "senza destinatario"', 'raffaello-licenze-bookshop');
+            $problemi[] = __('Raffaello Identity non è attivo: il cliente non ha il pulsante per attivare e deve inserire il codice a mano', 'raffaello-licenze-bookshop');
         }
         if (get_option('woocommerce_enable_guest_checkout') !== 'no') {
-            $problemi[] = __('l\'acquisto da ospite è permesso: quegli ordini non hanno un cliente a cui attivare la licenza', 'raffaello-licenze-bookshop');
+            $problemi[] = __('l\'acquisto da ospite è permesso: chi compra così non ha il pulsante e deve inserire il codice a mano', 'raffaello-licenze-bookshop');
         }
         return $problemi
-            ? self::ko('B12', $titolo, 'bloccante', ucfirst(implode('; ', $problemi)) . '.')
+            ? self::ko('B12', $titolo, 'attenzione', ucfirst(implode('; ', $problemi)) . '.')
             : self::ok('B12', $titolo, __('Identity attivo, acquisto da ospite disattivato.', 'raffaello-licenze-bookshop'));
     }
 

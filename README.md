@@ -1,10 +1,10 @@
 # Raffaello Licenze — Bookshop
 
 Plugin WordPress per **raffaellobookshop.it**. Chi compra sul Bookshop un prodotto di accesso a
-Raffaello Scuola (chiave con prefisso `RSCU`) se lo trova attivo su raffaelloscuola.it, sul proprio
-account Raffaello Identity. Il Bookshop resta l'autorità sulle licenze (License Manager for
-WooCommerce 3.0.20, versione gratuita): il plugin le manda a Raffaello Scuola, che le riceve con il
-plugin **Raffaello Licenze** (1.5.0 per gli invii, 1.5.1 o successiva per la prova di connessione).
+Raffaello Scuola (chiave con prefisso `RSCU`) lo attiva sul proprio account Raffaello Identity con un
+pulsante nell'ordine, oppure dà il codice a un collega. Il Bookshop resta l'autorità sulle licenze (License Manager for
+WooCommerce 3.1.2, versione gratuita): il plugin le manda a Raffaello Scuola, che le riceve con il
+plugin **Raffaello Licenze** (1.6.0 o successiva).
 Raffaello Scuola non chiama mai l'API di License Manager.
 
 Prende il posto dello snippet `tools/bookshop/raffaello-scuola-licenze.php` del repo
@@ -13,6 +13,7 @@ connessione, checklist di configurazione, tentativi anche sugli errori di config
 sullo snippet GreenBubble.
 
 - [Come funziona](#come-funziona)
+- [Attivazione dal cliente](#attivazione-dal-cliente)
 - [Requisiti](#requisiti)
 - [Installazione](#installazione)
 - [Configurazione del collegamento](#configurazione-del-collegamento)
@@ -84,22 +85,43 @@ sullo snippet GreenBubble.
    senza stato (marcatore e fotografia, nessuno stato della revoca) degli ordini creati da più di
    30 minuti: salvataggi interrotti a metà e ordini fotografati dal vecchio snippet.
 
-Esiti per licenza restituiti da Raffaello Scuola: `attivata`, `codice_libero` (quantità maggiore di
-1: il primo codice di ogni licenza va all'acquirente, gli altri restano codici liberi da regalare;
-per ora i prodotti RSCU si vendono singolarmente, vedi sotto), `senza_destinatario`,
-`in_attesa_configurazione`, `revocata`, `conflitto`.
+Esiti per licenza restituiti da Raffaello Scuola agli invii: `codice_libero` (registrato, da attivare),
+`attivata` (qualcuno l'ha già attivata), `in_attesa_configurazione`, `revocata`, `conflitto`.
+
+## Attivazione dal cliente
+
+L'invio registra i codici su Scuola, non attiva niente. Attiva il cliente:
+
+- **una sola copia di un prodotto**: nell'ordine (pagina di conferma e Il mio account) c'è il pulsante
+  **Attiva sul mio account**. Chiama Scuola subito, senza coda (evento `licenze_attivate`, con il
+  `sub` di chi preme), e la licenza va sul suo profilo. Poi al suo posto c'è **Apri su Raffaello
+  Scuola**, un link a «I miei contenuti». Se l'assistenza elimina l'attivazione su Scuola, il cliente
+  la riprende inserendo lì il codice, che nell'ordine resta visibile. Due prodotti diversi in copia
+  singola hanno un pulsante ciascuno;
+- **più copie dello stesso prodotto**: sono per più insegnanti, quindi solo i codici da distribuire.
+  Ognuno inserisce il suo su Raffaello Scuola, e così può fare anche chi ha comprato;
+- il pulsante manca anche per un ordine da ospite e per un cliente senza account Raffaello Identity
+  collegato (`ri_oidc_sub`): resta il codice da inserire a mano;
+- manca infine quando il codice mostrato non è arrivato a Scuola, dove quindi non vale nemmeno a mano:
+  collegamento non configurato, fotografia mancante (si rimedia con "Recupera le licenze RSCU da
+  License Manager") o chiave cambiata in License Manager dopo la vendita (vedi Limiti noti).
+
+La prima attivazione lascia una nota d'ordine e la meta `_rscu_attivata_<id>`. Se Scuola non risponde
+il cliente legge di riprovare: non si ritenta da soli e il codice resta valido.
+
+Per gli ordini con codici RSCU il plugin sostituisce, con il filtro `wc_get_template`, i tre template delle
+chiavi di License Manager (ordine, email HTML ed email di testo), che nel tema child dicono di usare
+Raffaello Player: gli altri codici dello stesso ordine continuano a passare da lì.
 
 ## Requisiti
 
 - WordPress 5.8 o successivo, PHP 7.4 o successivo.
 - WooCommerce (con Action Scheduler, incluso) e License Manager for WooCommerce. Il plugin è provato
-  con License Manager **3.0.20**: con un'altra versione funziona, ma la checklist chiede di provare
+  con License Manager **3.1.2**: con un'altra versione funziona, ma la checklist chiede di provare
   un ordine. Senza WooCommerce il plugin non fa niente; senza License Manager non arrivano licenze
   nuove (gli invii già in coda partono lo stesso). La checklist lo dice.
-- Raffaello Identity attivo sul Bookshop: senza il `sub` del cliente le licenze arrivano "senza
-  destinatario".
-- Su Raffaello Scuola: Raffaello Licenze 1.5.1 o successiva (1.5.0 riceve gli invii ma non conosce
-  la prova di connessione).
+- Raffaello Identity attivo sul Bookshop: senza il `sub` del cliente il pulsante non compare.
+- Su Raffaello Scuola: Raffaello Licenze **1.6.0** o successiva. Si aggiorna prima Scuola.
 - Un solo server MySQL/MariaDB, come per Raffaello Licenze su Scuola: fotografia, revoca e invii
   dello stesso ordine si mettono in fila con i lock del database (`GET_LOCK`, con il prefisso delle
   tabelle nel nome: `wp_rlb_ordine_123`, `wp_rlb_foto_123`), che non valgono fra server diversi.
@@ -218,16 +240,16 @@ mai verde.
 | D2 | Vecchio snippet | è caricato o attivo in Code Snippets |
 | B1 | URL di Scuola | manca, non è valido, la costante è vuota, o le impostazioni sono di un altro host |
 | B2 | Segreto | manca, è corto, la costante è vuota, o è di un altro host |
-| B3 | Collegamento | l'ultima prova o l'ultimo invio con la configurazione attuale è fallito (attenzione se mai provato, o se Scuola ha accettato la firma: ordine occupato, 400, Scuola senza ping) |
+| B3 | Collegamento | Scuola ha una versione precedente alla 1.6.0, oppure l'ultima prova o l'ultimo invio con la configurazione attuale è fallito (attenzione se mai provato, o se Scuola ha accettato la firma: ordine occupato, 400) |
 | B4 | Chiamate HTTP in uscita | WordPress blocca l'host di Scuola |
 | B5 | Action Scheduler | ci sono invii scaduti da oltre 30 minuti e non eseguiti (WP-Cron fermo) |
 | B6 | Invii falliti | c'è almeno un ordine fallito, compresi gli invii interrotti più di 3 volte (con i link, ultimi 50, e "Rimetti in coda gli invii falliti") |
-| B7 | Versione di License Manager | (attenzione se diversa dalla 3.0.20) |
+| B7 | Versione di License Manager | (attenzione se diversa dalla 3.1.2) |
 | B8 | Consegna delle licenze | né "In lavorazione" né "Completato" hanno "Send" (attenzione se ne manca uno o la consegna automatica è spenta) |
 | B9 | Generatore RSCU | non c'è un generatore con prefisso `RSCU` (attenzione se il prefisso non è `RSCU-` o le attivazioni non sono 1) |
-| B10 | Prodotti RSCU | (attenzione: nessun prodotto, o non virtuale, senza SKU, acquistabile in più copie, "Sell license keys" o "Generate license keys" spenti, quantità consegnata maggiore di 1) |
+| B10 | Prodotti RSCU | (attenzione: nessun prodotto, o non virtuale, senza SKU, "Sell license keys" o "Generate license keys" spenti, quantità consegnata maggiore di 1) |
 | B11 | SKU su Scuola | l'ultima prova riuscita ha SKU sconosciuti a Scuola |
-| B12 | Identity e acquisti da ospite | Identity non attivo o acquisto da ospite permesso |
+| B12 | Identity e acquisti da ospite | (attenzione se Identity non è attivo o l'acquisto da ospite è permesso: resta il codice da inserire a mano) |
 | B13 | GreenBubble esclude le RSCU | una licenza RSCU è finita nelle meta di GreenBubble (attenzione: snippet che manda licenze altrove, non ancora confermato) |
 | B14 | Ordini da sistemare | (attenzione, con i link e i motivi) |
 | B15 | Riconciliazione | (verde con la data dell'ultimo giro, gli invii ripresi e quelli segnati falliti; attenzione se l'ultimo giro è di più di 2 ore fa o non ha mai girato) |
@@ -252,9 +274,8 @@ License Manager > Generatori > Aggiungi:
   licenza su Raffaello Scuola.
 - Scheda "License Manager": "Sell license keys", "Generate license keys" con il generatore RSCU,
   "Delivered quantity" `1`.
-- **Venduto singolarmente** (scheda "Inventario"): per ora i codici regalo non servono, quindi un
-  prodotto RSCU si compra in una copia sola. Il plugin e Scuola gestiscono anche le quantità
-  maggiori di 1 (i codici oltre il primo restano liberi da regalare), ma B10 lo segnala.
+- "Venduto singolarmente" (scheda "Inventario") spento, se si vogliono vendere più copie nello stesso
+  ordine: ogni copia ha il suo codice.
 
 ### Consegna
 
@@ -341,9 +362,9 @@ catalogo" non basta (il prodotto si compra lo stesso dal link diretto): vanno cr
 **in bozza** e pubblicati alla fine.
 
 1. **Backup** del Bookshop e di Raffaello Scuola, con i prodotti RSCU non acquistabili.
-2. **Raffaello Identity sui due siti** (sul Bookshop di produzione oggi non c'è): senza il `sub` del
-   cliente nessuna attivazione automatica.
-3. **Raffaello Scuola**: Raffaello Licenze 1.5.1 o successiva e LearnDash; le licenze con gli SKU dei
+2. **Raffaello Identity attivo sui due siti**: senza il `sub` del
+   cliente il pulsante per attivare non compare.
+3. **Raffaello Scuola**: Raffaello Licenze 1.6.0 o successiva e LearnDash; le licenze con gli SKU dei
    prodotti e i loro contenuti; i corsi venduti in modalità «Chiusa», con il pulsante verso il
    prodotto del Bookshop; la pagina «I miei contenuti»; il cron verificato (le scadenze girano con
    WP-Cron o con il cron di sistema); la cache verificata (sezione sopra); Cloudflare e Wordfence
@@ -357,16 +378,16 @@ catalogo" non basta (il prodotto si compra lo stesso dal link diretto): vanno cr
    (o confronta solo il prodotto di prova del passo 6).
 6. **Ordine di prova**, con un **prodotto di prova dedicato**, perché i prodotti RSCU veri, privati
    o in bozza, un cliente non amministratore non li può comprare:
-   - sul Bookshop un prodotto di prova pubblicato ma **nascosto dal catalogo**, venduto
-     singolarmente, con il generatore `RSCU-` e uno SKU suo; su Raffaello Scuola una **licenza di
+   - sul Bookshop un prodotto di prova pubblicato ma **nascosto dal catalogo**, con il
+     generatore `RSCU-` e uno SKU suo; su Raffaello Scuola una **licenza di
      prova** con quello SKU e un contenuto;
    - un utente **non amministratore**, con Identity, lo compra dal checkout con il coupon
      `SCONTO100` (stato test): nota d'ordine "Raffaello Scuola, assegnazione riuscita …" con la
-     licenza `attivata`, su Scuola l'attivazione (Licenze > Attivazioni, ricerca per ordine) e il
+     licenza `codice_libero`; poi preme "Attiva sul mio account": su Scuola l'attivazione (Licenze > Attivazioni, ricerca per ordine) e il
      contenuto visibile all'utente; B13 non deve diventare rosso;
    - poi il **rimborso totale**: nota "revoca riuscita", attivazione revocata, contenuto non più
      visibile;
-   - finita la prova, prodotto e licenza di prova diventano privati o si eliminano.
+   - finita la prova, il prodotto si rende privato e la licenza di prova su Scuola si disattiva.
 7. **Pagamento vero**: il coupon al 100% prova il checkout e il collegamento, non il pagamento. Se
    il gateway ha una modalità di prova, un acquisto con importo positivo in quella modalità;
    altrimenti il primo ordine vero dopo l'apertura va seguito da vicino. In tutti e due i casi si
@@ -393,24 +414,17 @@ ricerche; `_rscu_tentativi_…`). Per un ordine revocato conta la revoca:
 | Stato | Che cosa vuol dire | Che cosa fare |
 |---|---|---|
 | `in_coda` | Invio in attesa, oppure un tentativo non riuscito e il prossimo programmato, oppure collegamento non configurato, oppure invio interrotto che la riconciliazione riprende entro un'ora | Niente, se la checklist è a posto |
-| `attivato` | Scuola ha attivato l'accesso per l'acquirente | Niente |
-| `inviato` | Ricevuto da Scuola senza attivazioni da fare (revoca riuscita, o licenze già revocate) | Niente |
+| `inviato` | Ricevuto da Scuola: codici registrati, oppure revoca riuscita. Se il cliente ha attivato con il pulsante c'è una nota; i codici inseriti a mano si vedono solo su Scuola | Niente |
 | `da_sistemare` | Ricevuto, ma serve un intervento: il motivo è nell'esito e nella nota | Vedi sotto |
 | `fallito` | Tentativi esauriti, errore definitivo, o invio interrotto più di 3 volte (motivo `interrotto`: errore fatale, timeout, lock del database; il log dice quale) | Correggere la causa (nota d'ordine), poi "Rimetti in coda gli invii falliti" o "Reinvia" sull'ordine |
 
 Motivi da sistemare:
 
-- `senza_destinatario`: il cliente non aveva un account Raffaello Identity collegato al momento
-  dell'assegnazione. Il codice resta libero su Scuola: il cliente lo riscatta a mano, inserendolo
-  su Raffaello Scuola dopo aver fatto l'accesso. Il `sub` si fotografa una volta sola: "Reinvia"
-  non cambia il destinatario.
 - `in_attesa_configurazione`: su Scuola non c'è una licenza con quello SKU. Creata la licenza,
-  l'attivazione parte da sola; "Reinvia" aggiorna l'esito sul Bookshop.
-- `conflitto`: Scuola ha già dati diversi per quella licenza (chiave, ordine o destinatario) e non
-  ha cambiato niente. Controllare in Licenze > Attivazioni su Scuola.
-- `codice_libero`: per quel prodotto nessuna licenza dell'ordine è stata attivata per l'acquirente,
-  per esempio perché il codice era già stato riscattato da un altro. Controllare su Scuola. (Con
-  quantità maggiore di 1 i codici liberi accanto a uno attivato sono normali e non contano.)
+  il cliente può attivare; "Reinvia" aggiorna l'esito sul Bookshop.
+- `conflitto`: Scuola ha già dati diversi per quella licenza (chiave o ordine) e non
+  ha cambiato niente. Controllare il codice in Licenze > Codici su Scuola.
+- `senza_destinatario` e `codice_libero`: rimasti dalla 1.0.3, si chiudono con "Reinvia";
 - un esito che questa versione del plugin non conosce (da una versione futura di Scuola): da
   controllare su Scuola, e magari è il momento di aggiornare il plugin.
 
@@ -429,10 +443,9 @@ Azioni:
   ricevuto la chiave RSCU da License Manager (email, Il mio account) ma l'ordine non ha la nota
   "Raffaello Scuola, …" né un esito; oppure ordini venduti prima di installare o configurare il
   plugin. La nota d'ordine dice quante licenze ha recuperato.
-- **Rimborso parziale**: nessuna revoca automatica (la nota d'ordine lo ricorda). Per le licenze
-  rimborsate, su Scuola:
-  - codice già riscattato: si revoca l'attivazione (Licenze > Attivazioni, ricerca per ordine);
-  - codice ancora libero: si disattiva il codice (Licenze > Codici), altrimenti resta riscattabile.
+- **Rimborso parziale**: nessuna revoca automatica (la nota d'ordine lo ricorda). Per ogni licenza
+  rimborsata, su Scuola, "Revoca definitivamente" sul suo codice (Licenze > Codici, filtro per
+  ordine), libero o già attivato.
 
 ## Monitoraggio
 
@@ -466,8 +479,8 @@ Azioni:
 
 - Le modifiche fatte direttamente in License Manager (licenza disattivata o cancellata, chiave
   rigenerata) non arrivano a Raffaello Scuola: si revoca a mano.
-- Il `sub` è quello del cliente al momento dell'assegnazione: un cambio di account dopo l'acquisto
-  non sposta niente.
+- Il pulsante attiva per il `sub` che il cliente ha in quel momento; un'attivazione già fatta non si sposta
+  se poi cambia account.
 - La guardia GreenBubble legge `_gb_sent_license_ids` e `_gb_license_status_map` senza conoscerne
   il formato esatto: cerca gli id e le chiavi RSCU fra le chiavi e i valori (anche elenchi come
   `"501,502"`, non i numeri dentro un testo). Funziona se GreenBubble scrive quelle meta durante

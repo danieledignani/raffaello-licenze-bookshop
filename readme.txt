@@ -4,10 +4,10 @@ Tags: licenze, license manager, woocommerce, raffaello scuola, identity
 Requires at least: 5.8
 Tested up to: 6.5
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.1.0
 License: GPLv2 or later
 
-Manda a Raffaello Scuola le licenze RSCU vendute sul Bookshop con License Manager for WooCommerce, per attivarle sul profilo Raffaello Identity di chi compra.
+Manda a Raffaello Scuola le licenze RSCU vendute sul Bookshop con License Manager for WooCommerce, e le fa attivare a chi compra sul suo account.
 
 == Descrizione ==
 
@@ -18,7 +18,8 @@ Funzionalità:
 * Impostazioni in WooCommerce > Raffaello Scuola: URL di Scuola e segreto condiviso, salvati senza autoload e legati all'host del sito (una copia del database su un altro ambiente risulta non configurata). Le costanti `RAFFAELLO_SCUOLA_URL` e `RAFFAELLO_SCUOLA_SECRET` in wp-config.php vincono. Il segreto non si ristampa mai.
 * **Prova connessione**: un ping firmato con lo stesso client degli invii, che riconosce DNS, TLS, timeout, 401, challenge di Cloudflare, 403, 404, Scuola non configurata, e confronta gli SKU dei prodotti RSCU.
 * **Checklist** dei controlli di go-live (URL, segreto, collegamento, HTTP in uscita, Action Scheduler, invii falliti, versione e consegna di License Manager, generatore e prodotti RSCU, SKU su Scuola, Identity e acquisti da ospite, snippet GreenBubble, ordini da sistemare, riconciliazione), con l'avviso in admin per i soli problemi bloccanti e un test in Salute del sito.
-* Esito leggibile per ordine (in coda, inviato, attivato, da sistemare con il motivo, fallito), note d'ordine, azione "Reinvia licenze a Raffaello Scuola" e "Rimetti in coda gli invii falliti".
+* **Attiva sul mio account**: nell'ordine del cliente, per i prodotti comprati in copia singola. Con più copie i codici da distribuire. Pagine ed email dicono dove si usano i codici RSCU al posto di Raffaello Player.
+* Esito leggibile per ordine (in coda, inviato, da sistemare con il motivo, fallito), note d'ordine, azione "Reinvia licenze a Raffaello Scuola" e "Rimetti in coda gli invii falliti".
 * Riconciliazione oraria: gli invii rimasti in coda senza job ripartono da soli.
 * Guardia sullo snippet GreenBubble: a runtime, sul codice degli snippet e con una conferma manuale che decade se il codice cambia.
 * Prende il posto dello snippet "Raffaello Scuola: licenze RSCU" con le stesse meta d'ordine; finché lo snippet è caricato il plugin resta fermo e chiede di disattivarlo.
@@ -28,11 +29,19 @@ Istruzioni complete per installazione, configurazione, go-live e assistenza nel 
 
 == Requisiti ==
 
-* WooCommerce con Action Scheduler e License Manager for WooCommerce (provato con la 3.0.20 gratuita).
+* WooCommerce con Action Scheduler e License Manager for WooCommerce (provato con la 3.1.2 gratuita).
 * Raffaello Identity sul Bookshop.
-* Raffaello Licenze su Raffaello Scuola: 1.5.0 per gli invii, 1.5.1 o successiva per la prova di connessione.
+* Raffaello Licenze 1.6.0 o successiva su Raffaello Scuola.
 
 == Changelog ==
+
+= 1.1.0 =
+* Nuovo: nell'ordine del cliente (pagina di conferma e Il mio account) il pulsante "Attiva sul mio account" per ogni prodotto RSCU comprato in copia singola. Attiva subito la licenza sul suo profilo di Raffaello Scuola; poi al suo posto c'è "Apri su Raffaello Scuola". Prima un acquisto si attivava da solo, senza dirlo a nessuno.
+* Modificato: con più copie dello stesso prodotto non si attiva più la prima per chi compra: il cliente vede tutti i codici da distribuire.
+* Corretto: pagina dell'ordine ed email mandavano a Raffaello Player anche i codici di Raffaello Scuola. Il plugin sostituisce i template delle chiavi di License Manager solo per i codici RSCU, senza modificare il tema.
+* Modificato: B3 è bloccante se Scuola ha una versione precedente alla 1.6.0. B12 (Identity e acquisti da ospite) non è più bloccante: senza account resta il codice da inserire a mano. B10 non segnala più i prodotti acquistabili in più copie. Lo stato "attivato" e i motivi "senza destinatario" e "codice libero" non esistono più: la registrazione dei codici risulta "inviato" e l'attivazione del cliente lascia una nota d'ordine; gli ordini rimasti da sistemare con quei motivi si chiudono con "Reinvia". La nota del rimborso parziale indica "Revoca definitivamente".
+* Provato con License Manager 3.1.2 e WooCommerce 11.4.1.
+* Richiede Raffaello Licenze 1.6.0 su Raffaello Scuola, da aggiornare per primo.
 
 = 1.0.3 =
 * Corretto: la riconciliazione oraria non finiva mai su un archivio ordini grande. La sua ricerca metteva in OR condizioni su meta diverse, e WooCommerce (HPOS e archivio classico) unisce le meta di "=" ed EXISTS solo per ordine: l'OR moltiplicava fra loro tutte le meta di ogni ordine. Sul Bookshop dev, con 71.000 ordini, ogni giro restava in esecuzione e Action Scheduler lo segnava fallito dopo 5 minuti; il giro dopo partiva alla prima pagina di amministrazione. Ora sono quattro ricerche in AND, una per caso, che usano gli indici delle meta; gli id si uniscono e si scorrono 250 per giro con un cursore sull'ultimo ordine visto (opzione rlb_riconciliazione_cursore al posto di rlb_riconciliazione_pagina). Su MariaDB 11.8 con 71.000 ordini e 817.000 meta di prova la ricerca vecchia non finisce in 60 secondi; le quattro nuove, insieme, in meno di un secondo.
